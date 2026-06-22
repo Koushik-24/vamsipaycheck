@@ -300,11 +300,12 @@ img,svg,canvas{max-width:100%;}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 const CREDS={email:'vamsi.chunduri@amazon.com',password:'AWS@2026!'};
 
 // Base paychecks — additional ones get pushed here
-const PC=[
+const BASE_PC=[
   {month:'January 2026',short:'Jan',payDate:'01/30/2026',period:'01/01/2026 – 01/31/2026',gross:9007.93,net:6370.75,advice:'00000065113',
    earnings:[{l:'Regular (153.33 hrs)',a:7961.52},{l:'Flex/PTO (4 hrs)',a:207.70},{l:'Holiday Pay (16 hrs)',a:830.79},{l:'Flex Commuter',a:7.92}],
    stat:[{l:'Federal Income Tax',a:1066.56},{l:'Social Security',a:553.20},{l:'Medicare',a:129.38},{l:'WA Family Leave',a:48.92},{l:'WA Medical Leave',a:23.79}],
@@ -322,6 +323,22 @@ const PC=[
    stat:[{l:'Federal Income Tax',a:1099.33},{l:'Social Security',a:562.43},{l:'Medicare',a:131.53},{l:'WA Family Leave',a:49.73},{l:'WA Medical Leave',a:24.18}],
    other:[{l:'Comm Addl Inc offset',a:156.91},{l:'HSA',a:8.33},{l:'Pre-Tax Dental',a:3.00},{l:'Pre-Tax Medical',a:84.00},{l:'401K-Trad',a:720.00}]}
 ];
+
+// ── Persistence: load any saved generated paychecks from localStorage ──
+const STORAGE_KEY='aws_portal_generated_pcs';
+function loadSaved(){
+  try{
+    const raw=localStorage.getItem(STORAGE_KEY);
+    return raw?JSON.parse(raw):[];
+  }catch(e){return[];}
+}
+function saveGenerated(arr){
+  // Only save entries beyond the original 4
+  const generated=arr.slice(BASE_PC.length);
+  try{localStorage.setItem(STORAGE_KEY,JSON.stringify(generated));}catch(e){}
+}
+// Merge base + saved into mutable PC array
+const PC=[...BASE_PC,...loadSaved()];
 
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MONTH_DAYS=[31,28,31,30,31,30,31,31,30,31,30,31];
@@ -442,6 +459,7 @@ function generatePaycheck(){
     };
 
     PC.push(newPC);
+    saveGenerated(PC);
     activeIdx=PC.length-1;
 
     // Show result summary
@@ -596,48 +614,95 @@ function showToast(msg){
 
 function downloadPDF(i){
   const p=PC[i];
-  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Earnings Statement - ${p.month}</title>
-<style>body{font-family:Arial,sans-serif;font-size:12px;color:#000;margin:0;padding:30px;max-width:700px;margin:auto;}
-.header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #000;padding-bottom:12px;margin-bottom:16px;}
-.logo{font-size:22px;font-weight:700;letter-spacing:2px;color:#0a1628;}
-.right{text-align:right;}
-.right h2{font-size:18px;margin:0 0 6px;}
-.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
-.info-box{background:#f7f7f7;padding:10px 12px;border:1px solid #ddd;}
-.info-box h4{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#555;}
-table{width:100%;border-collapse:collapse;margin-bottom:12px;}
-th{background:#0a1628;color:#fff;padding:6px 10px;font-size:11px;text-align:left;}
-td{padding:5px 10px;border-bottom:1px solid #eee;font-size:12px;}
-.amt{text-align:right;}
-.neg{color:#c0392b;}
-.total-row td{font-weight:700;background:#f0f2f5;font-size:13px;}
-.net-row td{font-weight:700;background:#0a1628;color:#fff;font-size:14px;}
-.footer{margin-top:20px;font-size:10px;color:#888;border-top:1px solid #ddd;padding-top:10px;text-align:center;}
-</style></head><body>
-<div class="header">
-  <div><div class="logo">AWS</div><div style="font-size:12px;line-height:1.7;">AMAZON WEB SERVICES INC<br>202 WESTLAKE AVE N<br>SEATTLE, WA 98109</div></div>
-  <div class="right"><h2>Earnings Statement</h2><div>Period: ${p.period}</div><div>Pay Date: ${p.payDate}</div><div>Advice #: ${p.advice}</div></div>
-</div>
-<div class="info-grid">
-  <div class="info-box"><h4>Employee</h4>Vamsi Chunduri<br>15850 NE 40TH ST APT C213<br>REDMOND, WA 98052</div>
-  <div class="info-box"><h4>Pay Info</h4>Rate: $51.9241/hr · Basis: Salary<br>Filing: Single/MFS<br>Bank: Checking ••••4525</div>
-</div>
-<table><tr><th>Earnings</th><th class="amt">This Period</th></tr>
-${p.earnings.map(e=>`<tr><td>${e.l}</td><td class="amt">${f(e.a)}</td></tr>`).join('')}
-<tr class="total-row"><td>Gross Pay</td><td class="amt">${f(p.gross)}</td></tr></table>
-<table><tr><th>Statutory Deductions</th><th class="amt">Amount</th></tr>
-${p.stat.map(e=>`<tr><td>${e.l}</td><td class="amt neg">-${f(e.a)}</td></tr>`).join('')}</table>
-<table><tr><th>Other Deductions</th><th class="amt">Amount</th></tr>
-${p.other.map(e=>`<tr><td>${e.l}</td><td class="amt neg">-${f(e.a)}</td></tr>`).join('')}
-<tr class="net-row"><td>NET PAY</td><td class="amt">${f(p.net)}</td></tr></table>
-<div class="footer">Deposited to Checking ••••4525 on ${p.payDate} · Amazon Web Services Inc · EIN: 91-1986180 · atoz.amazon.work</div>
-</body></html>`;
-  const blob=new Blob([html],{type:'text/html'});
-  const url=URL.createObjectURL(blob);
-  const w=window.open(url,'_blank');
-  if(!w){const a=document.createElement('a');a.href=url;a.download=`Earnings_${p.month.replace(' ','_')}.html`;a.click();}
-  showToast('Paycheck opened — use Print › Save as PDF to download');
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({unit:'pt',format:'letter'});
+  const W=doc.internal.pageSize.getWidth();
+  const margin=40;
+  let y=margin;
+
+  // Header bar
+  doc.setFillColor(10,22,40);
+  doc.rect(0,0,W,54,'F');
+  doc.setFontSize(18);doc.setFont('helvetica','bold');doc.setTextColor(249,153,0);
+  doc.text('AWS',margin,34);
+  doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(180,190,210);
+  doc.text('AMAZON WEB SERVICES INC  |  202 WESTLAKE AVE N, SEATTLE WA 98109',margin+36,22);
+  doc.setFontSize(13);doc.setFont('helvetica','bold');doc.setTextColor(255,255,255);
+  doc.text('EARNINGS STATEMENT',W-margin,34,{align:'right'});
+  y=70;
+
+  // Meta row
+  doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(100,100,100);
+  doc.text('Period: '+p.period,margin,y);
+  doc.text('Pay Date: '+p.payDate,W/2,y,{align:'center'});
+  doc.text('Advice #: '+p.advice,W-margin,y,{align:'right'});
+  y+=14;
+
+  // Info boxes
+  doc.setFillColor(247,248,251);
+  doc.roundedRect(margin,y,240,48,3,3,'F');
+  doc.roundedRect(margin+250,y,240,48,3,3,'F');
+  doc.setFontSize(7.5);doc.setTextColor(120,120,120);doc.setFont('helvetica','bold');
+  doc.text('EMPLOYEE',margin+8,y+12);
+  doc.text('PAY INFO',margin+258,y+12);
+  doc.setFont('helvetica','normal');doc.setTextColor(20,20,20);doc.setFontSize(8.5);
+  doc.text('Vamsi Chunduri',margin+8,y+24);
+  doc.text('15850 NE 40TH ST APT C213, REDMOND WA 98052',margin+8,y+36);
+  doc.text('Rate: $51.9241/hr  |  Basis: Salary',margin+258,y+24);
+  doc.text('Filing: Single/MFS  |  Bank: Checking xxxx4525',margin+258,y+36);
+  y+=64;
+
+  const section=(title,rows,lastBold)=>{
+    doc.setFillColor(10,22,40);
+    doc.rect(margin,y,W-margin*2,16,'F');
+    doc.setFontSize(8);doc.setFont('helvetica','bold');doc.setTextColor(255,255,255);
+    doc.text(title,margin+6,y+11);
+    doc.text('AMOUNT',W-margin-6,y+11,{align:'right'});
+    y+=16;
+    rows.forEach((r,idx)=>{
+      const isLast=idx===rows.length-1&&lastBold;
+      const rowH=isLast?20:15;
+      if(isLast){
+        doc.setFillColor(240,242,245);
+        doc.rect(margin,y,W-margin*2,rowH,'F');
+        doc.setFont('helvetica','bold');doc.setTextColor(10,22,40);doc.setFontSize(10);
+      } else {
+        doc.setFillColor(idx%2===0?255:250,idx%2===0?255:251,idx%2===0?255:252);
+        doc.rect(margin,y,W-margin*2,rowH,'F');
+        doc.setFont('helvetica','normal');doc.setTextColor(60,60,60);doc.setFontSize(8.5);
+      }
+      doc.text(r[0],margin+8,y+rowH*0.68);
+      doc.text(r[1],W-margin-8,y+rowH*0.68,{align:'right'});
+      y+=rowH;
+    });
+    y+=8;
+  };
+
+  section('EARNINGS',[
+    ...p.earnings.map(e=>[e.l,f(e.a)]),
+    ['Gross Pay',f(p.gross)]
+  ],true);
+
+  section('STATUTORY DEDUCTIONS',p.stat.map(e=>[e.l,'-'+f(e.a)]),false);
+  section('OTHER DEDUCTIONS',p.other.map(e=>[e.l,'-'+f(e.a)]),false);
+
+  // Net pay bar
+  doc.setFillColor(10,22,40);
+  doc.rect(margin,y,W-margin*2,28,'F');
+  doc.setFont('helvetica','bold');doc.setTextColor(255,255,255);doc.setFontSize(11);
+  doc.text('NET PAY',margin+10,y+18);
+  doc.setTextColor(74,222,128);doc.setFontSize(13);
+  doc.text(f(p.net),W-margin-10,y+18,{align:'right'});
+  y+=40;
+
+  // Footer
+  doc.setFontSize(7.5);doc.setFont('helvetica','normal');doc.setTextColor(160,160,160);
+  doc.text('Deposited to Checking xxxx4525 on '+p.payDate+'  |  EIN: 91-1986180  |  atoz.amazon.work',W/2,y,{align:'center'});
+
+  doc.save('Earnings_'+p.month.replace(' ','_')+'.pdf');
+  showToast('PDF downloaded!');
 }
+
 
 function downloadCSV(i){
   const p=PC[i];
@@ -714,39 +779,73 @@ function pageW2(){
 
 function downloadW2(){
   const d={wages:107240.15,fedTax:19823.45,ss_wages:107240.15,ss_tax:6649.09,med_wages:107240.15,med_tax:1555.00,k401:8640,hsa:99.96,dental:36,medical:1008};
-  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>W-2 2025 - Vamsi Chunduri</title>
-<style>body{font-family:Arial,sans-serif;font-size:11px;padding:30px;max-width:680px;margin:auto;color:#000;}
-.hdr{display:flex;justify-content:space-between;margin-bottom:12px;border-bottom:2px solid #000;padding-bottom:10px;}
-.title{font-size:20px;font-weight:700;letter-spacing:1px;}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:0;}
-.box{border:1px solid #555;padding:6px 8px;}
-.wide{grid-column:1/-1;}
-.bl{font-size:9px;color:#444;margin-bottom:2px;}
-.bv{font-weight:700;font-size:12px;}
-.footer{margin-top:12px;font-size:9px;color:#666;text-align:center;border-top:1px solid #ccc;padding-top:8px;}
-</style></head><body>
-<div class="hdr"><div><div class="title">W-2 Wage and Tax Statement</div><div>Tax Year 2025 · OMB No. 1545-0008 · Dept. of the Treasury — IRS</div></div><div style="text-align:right;"><div>Control: 2025-KP-001</div><div>EIN: 91-1986180</div></div></div>
-<div class="grid">
-  <div class="box wide"><div class="bl">c. Employer</div><div class="bv">AMAZON WEB SERVICES INC · 202 WESTLAKE AVE N, SEATTLE WA 98109</div></div>
-  <div class="box wide"><div class="bl">e. Employee · d. SSN: XXX-XX-XXXX</div><div class="bv">Vamsi Chunduri · 15850 NE 40TH ST APT C213, REDMOND WA 98052</div></div>
-  <div class="box"><div class="bl">1. Wages, tips, other comp.</div><div class="bv">${f(d.wages)}</div></div>
-  <div class="box"><div class="bl">2. Federal income tax withheld</div><div class="bv">${f(d.fedTax)}</div></div>
-  <div class="box"><div class="bl">3. Social security wages</div><div class="bv">${f(d.ss_wages)}</div></div>
-  <div class="box"><div class="bl">4. Social security tax withheld</div><div class="bv">${f(d.ss_tax)}</div></div>
-  <div class="box"><div class="bl">5. Medicare wages and tips</div><div class="bv">${f(d.med_wages)}</div></div>
-  <div class="box"><div class="bl">6. Medicare tax withheld</div><div class="bv">${f(d.med_tax)}</div></div>
-  <div class="box"><div class="bl">12a — Code D (401k Traditional)</div><div class="bv">${f(d.k401)}</div></div>
-  <div class="box"><div class="bl">12b — Code W (HSA)</div><div class="bv">${f(d.hsa)}</div></div>
-  <div class="box"><div class="bl">14 — Pre-Tax Medical</div><div class="bv">${f(d.medical)}</div></div>
-  <div class="box"><div class="bl">14 — Pre-Tax Dental</div><div class="bv">${f(d.dental)}</div></div>
-  <div class="box"><div class="bl">15. State</div><div class="bv">WA</div></div>
-  <div class="box"><div class="bl">17. State income tax</div><div class="bv">$0.00 — Washington has no state income tax</div></div>
-</div>
-<div class="footer">For questions contact Amazon HR at atoz.amazon.work · Phone: 888-892-7180</div>
-</body></html>`;
-  const w=window.open(URL.createObjectURL(new Blob([html],{type:'text/html'})),'_blank');
-  if(!w){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download='W2_2025_Vamsi_Chunduri.html';a.click();}
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({unit:'pt',format:'letter'});
+  const W=doc.internal.pageSize.getWidth();
+  const margin=40;
+  let y=margin;
+
+  // Header
+  doc.setFillColor(10,22,40);
+  doc.rect(0,0,W,50,'F');
+  doc.setFontSize(17);doc.setFont('helvetica','bold');doc.setTextColor(249,153,0);
+  doc.text('AWS',margin,32);
+  doc.setFontSize(9);doc.setFont('helvetica','normal');doc.setTextColor(200,210,230);
+  doc.text('W-2 WAGE AND TAX STATEMENT',margin+38,22);
+  doc.setFontSize(8);doc.setTextColor(150,165,190);
+  doc.text('Tax Year 2025  |  OMB No. 1545-0008  |  Dept. of the Treasury - IRS',margin+38,34);
+  doc.setFontSize(11);doc.setFont('helvetica','bold');doc.setTextColor(255,255,255);
+  doc.text('W-2  2025',W-margin,32,{align:'right'});
+  y=62;
+
+  // Control info
+  doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(100,100,100);
+  doc.text('Control: 2025-KP-001  |  EIN: 91-1986180',margin,y);
+  y+=14;
+
+  // Grid helper
+  const box=(x,bw,by,bh,label,val)=>{
+    doc.setFillColor(247,248,251);
+    doc.rect(x,by,bw,bh,'F');
+    doc.setDrawColor(180,180,180);
+    doc.rect(x,by,bw,bh,'S');
+    doc.setFontSize(7);doc.setFont('helvetica','normal');doc.setTextColor(120,120,120);
+    doc.text(label,x+5,by+10);
+    doc.setFontSize(9);doc.setFont('helvetica','bold');doc.setTextColor(10,22,40);
+    doc.text(val,x+5,by+22);
+  };
+
+  const fw=W-margin*2;
+  // Employer & employee rows
+  box(margin,fw,y,28,'c. Employer','AMAZON WEB SERVICES INC  |  202 WESTLAKE AVE N, SEATTLE WA 98109');
+  y+=28;
+  box(margin,fw,y,28,'e. Employee  |  d. SSN: XXX-XX-XXXX','Vamsi Chunduri  |  15850 NE 40TH ST APT C213, REDMOND WA 98052');
+  y+=28;
+
+  // Data grid: 2-column rows
+  const half=fw/2;
+  const rows2=[
+    ['1. Wages, tips, other comp.',f(d.wages),'2. Federal income tax withheld',f(d.fedTax)],
+    ['3. Social security wages',f(d.ss_wages),'4. Social security tax withheld',f(d.ss_tax)],
+    ['5. Medicare wages and tips',f(d.med_wages),'6. Medicare tax withheld',f(d.med_tax)],
+    ['12a - Code D (401k Traditional)',f(d.k401),'12b - Code W (HSA)',f(d.hsa)],
+    ['14 - Pre-Tax Medical',f(d.medical),'14 - Pre-Tax Dental',f(d.dental)],
+    ['15. State','WA','17. State income tax','$0.00 - Washington has no state income tax'],
+  ];
+  rows2.forEach(r=>{
+    box(margin,half,y,26,r[0],r[1]);
+    box(margin+half,half,y,26,r[2],r[3]);
+    y+=26;
+  });
+  y+=16;
+
+  // Footer
+  doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(140,140,140);
+  doc.text('For questions contact Amazon HR at atoz.amazon.work  |  Phone: 888-892-7180',W/2,y,{align:'center'});
+
+  doc.save('W2_2025_Vamsi_Chunduri.pdf');
 }
+
 
 function pageProfile(){
   return`<div class="g2">
